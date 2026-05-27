@@ -20,7 +20,7 @@
         }
 
         #jumpscare-container {
-            /* KUNCI PERBAIKAN: Jangan gunakan display: none */
+            display: none;
             position: fixed;
             top: 0;
             left: 0;
@@ -28,14 +28,11 @@
             height: 100vh;
             z-index: 9999999;
             background-color: black;
-            opacity: 0; /* Disembunyikan dengan transparansi */
-            visibility: hidden; /* Mencegah ter-klik sebelum waktunya */
             cursor: none !important;
         }
 
         .jumpscare-active #jumpscare-container {
-            opacity: 1;
-            visibility: visible;
+            display: block;
         }
 
         #video-jumps {
@@ -49,7 +46,6 @@
 <body>
 
     <div id="jumpscare-container">
-        <!-- Video dirender dari awal, tapi tak terlihat (opacity 0) -->
         <video id="video-jumps" loop playsinline webkit-playsinline preload="auto">
             <source src="./video.mp4" type="video/mp4">
         </video>
@@ -59,49 +55,46 @@
         const jumpsVideo = document.getElementById('video-jumps');
         let isTriggered = false;
 
-        // Persiapkan video sedini mungkin
-        window.addEventListener('load', () => {
-            jumpsVideo.load();
-        });
-
         document.body.addEventListener('click', onJumpscare);
-        document.body.addEventListener('touchstart', onJumpscare);
+        document.body.addEventListener('touchstart', onJumpscare, { passive: false });
 
         function onJumpscare(e) {
+            if (e && e.type === 'touchstart') {
+                e.preventDefault();
+            }
+
             if (isTriggered) return;
             isTriggered = true;
 
-            // 1. Munculkan container video di layar
             document.body.classList.add('jumpscare-active');
             
-            // 2. Mainkan video TERLEBIH DAHULU menggunakan User Gesture ini
-            jumpsVideo.currentTime = 0;
-            jumpsVideo.volume = 1.0;
-            
-            let playPromise = jumpsVideo.play();
-            
-            if (playPromise !== undefined) {
-                playPromise.then(() => {
-                    // 3. JIKA video BERHASIL jalan, baru kita minta Fullscreen
-                    // Ini mencegah layar freeze saat transisi
-                    setTimeout(() => {
-                        kunciFullscreen();
-                        kunciKursor();
-                    }, 100); 
-                }).catch(err => {
-                    console.log("Play tertahan, mencoba alternatif", err);
-                    kunciFullscreen();
-                    jumpsVideo.play(); // Coba paksa lagi setelah fullscreen
-                });
-            } else {
-                kunciFullscreen();
+            kunciFullscreen();
+            kunciKursor();
+
+            try {
+                jumpsVideo.currentTime = 0;
+                jumpsVideo.volume = 1.0;
+                
+                let playPromise = jumpsVideo.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(() => {
+                        console.log("Video berhasil diputar");
+                    }).catch(err => {
+                        console.log("Gagal memutar, mencoba lagi: ", err);
+                        jumpsVideo.muted = true;
+                        jumpsVideo.play().then(() => {
+                            jumpsVideo.muted = false;
+                        });
+                    });
+                }
+            } catch (error) {
+                console.log("Error sistem video: ", error);
             }
 
-            // Kunci keamanan
-            document.addEventListener('contextmenu', ev => ev.preventDefault(), { passive: false });
+            document.addEventListener('contextmenu', e => e.preventDefault(), { passive: false });
 
-            window.addEventListener('keydown', function(ev) {
-                ev.preventDefault();
+            window.addEventListener('keydown', function(e) {
+                e.preventDefault();
                 kunciFullscreen();
                 kunciKursor();
             }, { passive: false });

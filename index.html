@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Loading...</title>
     <style>
+        /* Mengatur layar awal menjadi hitam pekat dan kosong */
         body, html {
             margin: 0;
             padding: 0;
@@ -12,10 +13,11 @@
             height: 100%;
             background-color: #000000;
             overflow: hidden;
-            touch-action: none;
-            cursor: pointer;
+            touch-action: none; /* Mencegah scroll/swipe */
+            cursor: pointer; /* Memberikan hint kursor agar bisa diklik */
             -webkit-user-select: none;
             user-select: none;
+            -webkit-tap-highlight-color: transparent; /* Hilangkan highlight saat disentuh di HP */
         }
 
         #jumpscare-container {
@@ -30,6 +32,7 @@
             cursor: none !important;
         }
 
+        /* Kelas ini akan ditambahkan lewat JS saat layar ditekan */
         .jumpscare-active #jumpscare-container {
             display: block;
         }
@@ -38,24 +41,16 @@
             width: 100%;
             height: 100%;
             object-fit: cover;
-            pointer-events: none;
-        }
-
-        .video-blocker {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: 10;
+            pointer-events: none; /* Mencegah video di-pause saat ditekan */
         }
     </style>
 </head>
 <body>
 
+    <!-- Container Video Jumpscare -->
     <div id="jumpscare-container">
-        <div class="video-blocker"></div>
-        <video id="video-jumps" loop playsinline>
+        <!-- Tambahan preload, playsinline, dan webkit-playsinline -->
+        <video id="video-jumps" loop playsinline webkit-playsinline preload="auto">
             <source src="./video.mp4" type="video/mp4">
         </video>
     </div>
@@ -64,21 +59,51 @@
         const jumpsVideo = document.getElementById('video-jumps');
         let isTriggered = false;
 
+        // Gabungkan event agar merespon lebih cepat di HP
         document.body.addEventListener('click', onJumpscare);
-        document.body.addEventListener('touchstart', onJumpscare);
+        document.body.addEventListener('touchstart', onJumpscare, { passive: false });
 
-        function onJumpscare() {
+        function onJumpscare(e) {
+            // Jika dipanggil oleh touchstart, cegah default agar tidak memicu click ganda
+            if (e && e.type === 'touchstart') {
+                e.preventDefault();
+            }
+
+            // Mencegah trigger berkali-kali
             if (isTriggered) return;
             isTriggered = true;
 
+            // 1. Tampilkan container
             document.body.classList.add('jumpscare-active');
             
-            jumpsVideo.volume = 1.0;
-            jumpsVideo.play().catch(e => console.log("Gagal memutar video: ", e));
-
+            // 2. Eksekusi Fullscreen dan kunci kursor DULUAN sebelum memutar video
             kunciFullscreen();
             kunciKursor();
 
+            // 3. Persiapkan video dan mulai putar
+            try {
+                jumpsVideo.currentTime = 0; // Trik agar video tidak nyangkut di frame awal
+                jumpsVideo.volume = 1.0;
+                
+                let playPromise = jumpsVideo.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(() => {
+                        // Video berhasil berputar
+                        console.log("Video berhasil diputar");
+                    }).catch(err => {
+                        // Jika gagal (biasanya karena strict policy), paksa putar lagi
+                        console.log("Gagal memutar, mencoba lagi: ", err);
+                        jumpsVideo.muted = true; // Putar tanpa suara dulu
+                        jumpsVideo.play().then(() => {
+                            jumpsVideo.muted = false; // Kembalikan suara seketika
+                        });
+                    });
+                }
+            } catch (error) {
+                console.log("Error sistem video: ", error);
+            }
+
+            // 4. Proteksi keamanan (cegah keluar)
             document.addEventListener('contextmenu', e => e.preventDefault(), { passive: false });
 
             window.addEventListener('keydown', function(e) {
@@ -87,6 +112,7 @@
                 kunciKursor();
             }, { passive: false });
 
+            // Spam history agar tombol back tidak berfungsi normal
             for (let i = 0; i < 50; i++) {
                 window.history.pushState(null, '', window.location.href);
             }

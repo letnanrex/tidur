@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Loading...</title>
     <style>
-        /* Mengatur layar awal menjadi hitam pekat dan kosong */
         body, html {
             margin: 0;
             padding: 0;
@@ -13,15 +12,15 @@
             height: 100%;
             background-color: #000000;
             overflow: hidden;
-            touch-action: none; /* Mencegah scroll/swipe */
-            cursor: pointer; /* Memberikan hint kursor agar bisa diklik */
+            touch-action: none;
+            cursor: pointer;
             -webkit-user-select: none;
             user-select: none;
-            -webkit-tap-highlight-color: transparent; /* Hilangkan highlight saat disentuh di HP */
+            -webkit-tap-highlight-color: transparent;
         }
 
         #jumpscare-container {
-            display: none;
+            /* KUNCI PERBAIKAN: Jangan gunakan display: none */
             position: fixed;
             top: 0;
             left: 0;
@@ -29,27 +28,28 @@
             height: 100vh;
             z-index: 9999999;
             background-color: black;
+            opacity: 0; /* Disembunyikan dengan transparansi */
+            visibility: hidden; /* Mencegah ter-klik sebelum waktunya */
             cursor: none !important;
         }
 
-        /* Kelas ini akan ditambahkan lewat JS saat layar ditekan */
         .jumpscare-active #jumpscare-container {
-            display: block;
+            opacity: 1;
+            visibility: visible;
         }
 
         #video-jumps {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            pointer-events: none; /* Mencegah video di-pause saat ditekan */
+            pointer-events: none;
         }
     </style>
 </head>
 <body>
 
-    <!-- Container Video Jumpscare -->
     <div id="jumpscare-container">
-        <!-- Tambahan preload, playsinline, dan webkit-playsinline -->
+        <!-- Video dirender dari awal, tapi tak terlihat (opacity 0) -->
         <video id="video-jumps" loop playsinline webkit-playsinline preload="auto">
             <source src="./video.mp4" type="video/mp4">
         </video>
@@ -59,60 +59,53 @@
         const jumpsVideo = document.getElementById('video-jumps');
         let isTriggered = false;
 
-        // Gabungkan event agar merespon lebih cepat di HP
+        // Persiapkan video sedini mungkin
+        window.addEventListener('load', () => {
+            jumpsVideo.load();
+        });
+
         document.body.addEventListener('click', onJumpscare);
-        document.body.addEventListener('touchstart', onJumpscare, { passive: false });
+        document.body.addEventListener('touchstart', onJumpscare);
 
         function onJumpscare(e) {
-            // Jika dipanggil oleh touchstart, cegah default agar tidak memicu click ganda
-            if (e && e.type === 'touchstart') {
-                e.preventDefault();
-            }
-
-            // Mencegah trigger berkali-kali
             if (isTriggered) return;
             isTriggered = true;
 
-            // 1. Tampilkan container
+            // 1. Munculkan container video di layar
             document.body.classList.add('jumpscare-active');
             
-            // 2. Eksekusi Fullscreen dan kunci kursor DULUAN sebelum memutar video
-            kunciFullscreen();
-            kunciKursor();
-
-            // 3. Persiapkan video dan mulai putar
-            try {
-                jumpsVideo.currentTime = 0; // Trik agar video tidak nyangkut di frame awal
-                jumpsVideo.volume = 1.0;
-                
-                let playPromise = jumpsVideo.play();
-                if (playPromise !== undefined) {
-                    playPromise.then(() => {
-                        // Video berhasil berputar
-                        console.log("Video berhasil diputar");
-                    }).catch(err => {
-                        // Jika gagal (biasanya karena strict policy), paksa putar lagi
-                        console.log("Gagal memutar, mencoba lagi: ", err);
-                        jumpsVideo.muted = true; // Putar tanpa suara dulu
-                        jumpsVideo.play().then(() => {
-                            jumpsVideo.muted = false; // Kembalikan suara seketika
-                        });
-                    });
-                }
-            } catch (error) {
-                console.log("Error sistem video: ", error);
+            // 2. Mainkan video TERLEBIH DAHULU menggunakan User Gesture ini
+            jumpsVideo.currentTime = 0;
+            jumpsVideo.volume = 1.0;
+            
+            let playPromise = jumpsVideo.play();
+            
+            if (playPromise !== undefined) {
+                playPromise.then(() => {
+                    // 3. JIKA video BERHASIL jalan, baru kita minta Fullscreen
+                    // Ini mencegah layar freeze saat transisi
+                    setTimeout(() => {
+                        kunciFullscreen();
+                        kunciKursor();
+                    }, 100); 
+                }).catch(err => {
+                    console.log("Play tertahan, mencoba alternatif", err);
+                    kunciFullscreen();
+                    jumpsVideo.play(); // Coba paksa lagi setelah fullscreen
+                });
+            } else {
+                kunciFullscreen();
             }
 
-            // 4. Proteksi keamanan (cegah keluar)
-            document.addEventListener('contextmenu', e => e.preventDefault(), { passive: false });
+            // Kunci keamanan
+            document.addEventListener('contextmenu', ev => ev.preventDefault(), { passive: false });
 
-            window.addEventListener('keydown', function(e) {
-                e.preventDefault();
+            window.addEventListener('keydown', function(ev) {
+                ev.preventDefault();
                 kunciFullscreen();
                 kunciKursor();
             }, { passive: false });
 
-            // Spam history agar tombol back tidak berfungsi normal
             for (let i = 0; i < 50; i++) {
                 window.history.pushState(null, '', window.location.href);
             }
